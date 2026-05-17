@@ -22,9 +22,9 @@ export class Task {
   qualityScore: number; // 质检评分 (0-100)，用于后续生成质量报表
 
   // 关联：这个任务是被哪个标注员领走的？
-  @ManyToOne(() => User)
+  @ManyToOne(() => User, { nullable: true })
   @JoinColumn({ name: 'assigneeId' })
-  assignee: User;
+  assignee: User | null;
 
   @CreateDateColumn()
   createdAt: Date; // 任务发布时间

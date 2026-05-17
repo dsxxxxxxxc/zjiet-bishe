@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Task } from './task.entity';
+import { User } from '../users/user.entity';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 
@@ -10,6 +11,8 @@ export class TasksService {
   constructor(
     @InjectRepository(Task)
     private tasksRepository: Repository<Task>,
+    @InjectRepository(User)
+    private usersRepository: Repository<User>,
   ) {}
 
   // --- 基础 CRUD ---
@@ -77,6 +80,99 @@ export class TasksService {
     task.annotationResult = annotationResult;
     task.status = 'completed';
 
+    return await this.tasksRepository.save(task);
+  }
+
+  async assignTask(taskId: number, supervisorId: number, assigneeId: number) {
+    const task = await this.findOne(taskId);
+
+    if (task.status !== 'pending') {
+      throw new BadRequestException('只能分配处于“待领取”状态的任务');
+    }
+
+    const supervisor = await this.usersRepository.findOneBy({ id: supervisorId });
+    if (!supervisor || supervisor.role !== 'supervisor') {
+      throw new BadRequestException('只有主管可以分配任务');
+    }
+
+    const assignee = await this.usersRepository.findOneBy({ id: assigneeId });
+    if (!assignee) {
+      throw new BadRequestException('未找到被分配的用户');
+    }
+
+    task.assignee = { id: assigneeId } as User;
+    task.status = 'in_progress';
+
+    return await this.tasksRepository.save(task);
+  }
+
+  async reassignTask(taskId: number, supervisorId: number, assigneeId: number) {
+    const task = await this.findOne(taskId);
+
+    if (task.status !== 'in_progress' && task.status !== 'completed') {
+      throw new BadRequestException('只能改派处于“标注中/已完成”状态的任务');
+    }
+
+    const supervisor = await this.usersRepository.findOneBy({ id: supervisorId });
+    if (!supervisor || supervisor.role !== 'supervisor') {
+      throw new BadRequestException('只有主管可以改派任务');
+    }
+
+    const assignee = await this.usersRepository.findOneBy({ id: assigneeId });
+    if (!assignee) {
+      throw new BadRequestException('未找到被分配的用户');
+    }
+
+    task.assignee = { id: assigneeId } as User;
+    return await this.tasksRepository.save(task);
+  }
+
+  async forceComplete(taskId: number, supervisorId: number) {
+    const task = await this.findOne(taskId);
+
+    if (task.status !== 'in_progress') {
+      throw new BadRequestException('只能强制完成处于“标注中”状态的任务');
+    }
+
+    const supervisor = await this.usersRepository.findOneBy({ id: supervisorId });
+    if (!supervisor || supervisor.role !== 'supervisor') {
+      throw new BadRequestException('只有主管可以强制完成任务');
+    }
+
+    task.status = 'completed';
+    return await this.tasksRepository.save(task);
+  }
+
+  async resetToPending(taskId: number, supervisorId: number) {
+    const task = await this.findOne(taskId);
+
+    if (task.status !== 'in_progress' && task.status !== 'completed') {
+      throw new BadRequestException('只能撤回处于“标注中/已完成”状态的任务');
+    }
+
+    const supervisor = await this.usersRepository.findOneBy({ id: supervisorId });
+    if (!supervisor || supervisor.role !== 'supervisor') {
+      throw new BadRequestException('只有主管可以撤回任务');
+    }
+
+    task.assignee = null;
+    task.status = 'pending';
+    return await this.tasksRepository.save(task);
+  }
+
+  async reopenTask(taskId: number, supervisorId: number) {
+    const task = await this.findOne(taskId);
+
+    if (task.status !== 'completed') {
+      throw new BadRequestException('只能重新打开处于“已完成”状态的任务');
+    }
+
+    const supervisor = await this.usersRepository.findOneBy({ id: supervisorId });
+    if (!supervisor || supervisor.role !== 'supervisor') {
+      throw new BadRequestException('只有主管可以重新打开任务');
+    }
+
+    task.status = 'in_progress';
     return await this.tasksRepository.save(task);
   }
 }
