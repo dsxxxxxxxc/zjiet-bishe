@@ -1,0 +1,13 @@
+# Dependencies
+**/node_modules/
+
+# Build outputs
+**/dist/
+**/coverage/
+
+# Environment files
+**/.env
+**/.env.*
+
+# OS files
+**/.DS_Store
